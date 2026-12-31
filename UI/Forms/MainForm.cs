@@ -593,6 +593,8 @@ namespace CrossworldsModManager
 
             UpdateStatus($"Selected platform: {_selectedPlatform}");
         }
+
+        #region Apply Mods Function
         
         /// <summary>
         /// Applies mod configuration by enabling/disabling files based on selected options.
@@ -698,9 +700,18 @@ namespace CrossworldsModManager
 
                         bool shouldBeEnabled = false;
                         foreach (var option in optionsAssociatedWithFile) {
-                            shouldBeEnabled = selectedOptionIdentifiers.Contains(option);
-                            if (shouldBeEnabled)
+                            var evaluateOption = LogicFunctions.EvaluateOptionIdentifiersLogic(option, selectedOptionIdentifiers);
+
+                            if (evaluateOption == 1) {
+                                shouldBeEnabled = true;
                                 break;
+                            }
+                            else {
+                                if (evaluateOption == -1)
+                                {
+                                    AppendLog($"Failed to read logic function for '{baseName}'. Option Name: {option}");
+                                }
+                            }
                         }
 
                         try
@@ -738,6 +749,8 @@ namespace CrossworldsModManager
                 }
             }
         }
+
+        #endregion
 
         private async void btnSave_Click(object sender, EventArgs e)
         {
@@ -819,7 +832,7 @@ namespace CrossworldsModManager
                                     }
                                 }
                             }
-                            ApplyModConfiguration(modInfo, selectedOptionIdentifiers);
+                            ApplyModConfiguration(modInfo, selectedOptionIdentifiers); // Need to also apply the disabled mods, as it entails turning them off.
                         }
                         else if (item.Tag is ModInfo modInfoWithoutConfig) // Handle non-configurable mods
                         {
