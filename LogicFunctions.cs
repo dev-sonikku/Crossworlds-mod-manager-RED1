@@ -27,7 +27,7 @@ static string EvaluateStringLogic(List<string> str_list){
                 else {
                     return "x";
                 }
-                str_list.RemoveRange(j, i);
+                str_list.RemoveRange(j, i - j);
                 i = j;
             }
         }
@@ -44,7 +44,7 @@ static string EvaluateStringLogic(List<string> str_list){
                     str_list[i + 1] = "t";
                 else
                     str_list[i + 1] = "f";
-                str_list.RemoveRange(i - 1, i);
+                str_list.RemoveRange(i - 1, 2);
                 i++;
             }
         }
@@ -61,7 +61,7 @@ static string EvaluateStringLogic(List<string> str_list){
                     str_list[i + 1] = "f";
                 else
                     str_list[i + 1] = "t";
-                str_list.RemoveRange(i - 1, i);
+                str_list.RemoveRange(i - 1, 2);
                 i++;
             }
         }
@@ -75,10 +75,9 @@ static string EvaluateStringLogic(List<string> str_list){
 }
 
 static string EvaluateStringRecurring(List<string> str_list){
-    var opening_index = -1;
-    var closing_index = -1;
-
-    while (opening_index == -1 || closing_index == -1) {
+    while (true) {
+        var opening_index = -1;
+        var closing_index = -1;
         var count = 0;
         for (int i = 0; i < str_list.Count; i++) {
             if (str_list[i] == "(")
@@ -101,13 +100,7 @@ static string EvaluateStringRecurring(List<string> str_list){
         var sublist_elements = str_list.GetRange(opening_index + 1, closing_index - opening_index - 1);
         str_list.RemoveRange(opening_index, closing_index - opening_index + 1);
         str_list.Insert(opening_index, EvaluateStringRecurring(sublist_elements));
-
-        opening_index = -1;
-        closing_index = -1;
-        count = 0;
     }
-    
-    return EvaluateStringLogic(str_list);
 }
 
 static string EvaluateString(string str){
@@ -144,7 +137,7 @@ static string EvaluateString(string str){
 
 static void Main() {
     List<string> itemList = new List<string>
-    {"------t && (f || t)"};
+    {"--(--(--f)) && (--f || --t)"};
 
     foreach (string item in itemList) {
         Console.WriteLine(EvaluateString(item));
