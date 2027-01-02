@@ -16,6 +16,7 @@ namespace CrossworldsModManager
     {
         public Dictionary<string, string> MainSection { get; set; } = new Dictionary<string, string>();
         public List<ConfigGroup> Groups { get; set; } = new List<ConfigGroup>();
+        public Dictionary<string, FileDetails> AllFiles { get; set; } = new Dictionary<string, FileDetails>();
     }
 
     public class ConfigGroup
@@ -36,6 +37,13 @@ namespace CrossworldsModManager
         public override string ToString() => Name;
     }
 
+    public class FileDetails
+    {
+        public string RawLogic { get; set; } = "";
+        public string RawLogicOriginal { get; set; } = "";
+        public bool RawLogicUpdated { get; set; } = false;
+    }
+
     public class MainInfoPlaceholder { public override string ToString() => "[Mod Info]"; }
 
     // The Editor Form
@@ -49,8 +57,10 @@ namespace CrossworldsModManager
         // UI Controls
         private ListBox _lstGroups = null!;
         private TextBox _txtGroupName = null!;
+        private ListBox _lstAllFiles = null!;
         private ComboBox _cmbGroupType = null!;
         private TextBox _txtGroupDesc = null!;
+        private TextBox _txtLogic = null!;
         
         private ListBox _lstOptions = null!;
         private ListBox _lstFiles = null!;
@@ -63,6 +73,9 @@ namespace CrossworldsModManager
         private TextBox _txtModVersion = null!;
         private TextBox _txtModDescription = null!;
         private PictureBox _picThumbnail = null!;
+
+        // Modifiable Label for Raw Logic
+        private Label _lblLogicWillUpdate = null!;
 
         public ModConfigEditor(string modPath)
         {
@@ -99,11 +112,14 @@ namespace CrossworldsModManager
             splitContainer.Panel1.Controls.Add(pnlLeft);
 
             var lblGroups = new Label { Text = "Configuration Groups", Dock = DockStyle.Top, Height = 25, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
-            _lstGroups = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, BackColor = Color.FromArgb(30, 30, 30), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+            _lstGroups = new ListBox { Dock = DockStyle.Top, IntegralHeight = false, Height = 200, BackColor = Color.FromArgb(30, 30, 30), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
             _lstGroups.SelectedIndexChanged += (s, e) => UpdateRightPanel();
-            
+
+            var lblAllFiles = new Label { Text = "All Associated Files", Dock = DockStyle.Top, Height = 25, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+            _lstAllFiles = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, Height = 35, BackColor = Color.FromArgb(30, 30, 30), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+
             var pnlGroupButtons = new Panel { Dock = DockStyle.Bottom, Height = 100, Padding = new Padding(0, 5, 0, 0) };
-            
+
             // Group Buttons Layout
             var btnAddGroup = CreateButton("Add Group", (s, e) => AddGroup());
             var btnRemoveGroup = CreateButton("Remove", (s, e) => RemoveGroup());
@@ -127,6 +143,9 @@ namespace CrossworldsModManager
             pnlGroupButtons.Controls.Add(btnClean); // Dock Bottom (above Save)
             pnlGroupButtons.Controls.Add(flowGroupActions); // Dock Top
 
+            pnlLeft.Controls.Add(_lstAllFiles);
+            pnlLeft.Controls.Add(lblAllFiles);
+            
             pnlLeft.Controls.Add(_lstGroups);
             pnlLeft.Controls.Add(pnlGroupButtons);
             pnlLeft.Controls.Add(lblGroups);
@@ -207,7 +226,7 @@ namespace CrossworldsModManager
             grpProps.Controls.Add(layoutProps);
 
             // 2. Splitter for Options and Files
-            var splitRight = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, SplitterDistance = 200, BackColor = Color.FromArgb(45, 45, 48) };
+            var splitRight = new SplitContainer { Dock = DockStyle.Fill, Orientation = Orientation.Horizontal, BackColor = Color.FromArgb(45, 45, 48), IsSplitterFixed = true, SplitterDistance = 55};
             
             // 3. Options List (Middle)
             var pnlOptions = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 10, 0, 0) };
@@ -234,14 +253,51 @@ namespace CrossworldsModManager
             _lstFiles.DragEnter += _lstFiles_DragEnter;
             _lstFiles.DragDrop += _lstFiles_DragDrop;
             _lstFiles.KeyDown += _lstFiles_KeyDown;
+            _lstFiles.SelectedIndexChanged += (s, e) => UpdateLogicFunction();
             
             var pnlFileButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 35, FlowDirection = FlowDirection.LeftToRight };
             pnlFileButtons.Controls.Add(CreateButton("Add Files...", BtnAddFile_Click, 90));
             pnlFileButtons.Controls.Add(CreateButton("Remove", (s, e) => RemoveFile(), 70));
 
+            // 4.1. Per-file raw logic function
+            // By default, it uses the option, however, allow the user to rewrite it so that it can be written as a logic function.
+            var pnlLogicLabels = new Panel { Dock = DockStyle.Bottom, Height = 20 };
+            var lblLogic = new Label { Text = "File's Logic Function (Leave Blank to Reset):", Dock = DockStyle.Left, Width = 250, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+            _lblLogicWillUpdate = new Label { Text = "", Dock = DockStyle.Fill, Width = 20, Font = new Font(this.Font, FontStyle.Italic), ForeColor = Color.White };
+
+            _txtLogic = new TextBox { Text = "File Not Selected", Dock = DockStyle.Bottom, BackColor = Color.FromArgb(30, 30, 30), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+            _txtLogic.TextChanged += (s, e) => {
+                if (_txtLogic.Modified) {
+                    if (_config.AllFiles.TryGetValue(_lstFiles.GetItemText(_lstFiles.SelectedItem)!, out var val)){
+                        if (_txtLogic.Text == "")
+                        {
+                            _txtLogic.Text = val.RawLogicOriginal;
+                            val.RawLogicUpdated = false;
+                            _lblLogicWillUpdate.Text = "";
+                        } else {
+                            val.RawLogic = _txtLogic.Text;
+                            val.RawLogicUpdated = true;
+                            _lblLogicWillUpdate.Text = "[Will Override when Saved]";
+                        }
+
+                        if (_txtLogic.Text == val.RawLogicOriginal)
+                        {
+                            val.RawLogicUpdated = false;
+                            _lblLogicWillUpdate.Text = "";
+                        }
+                    }
+                }
+            };
+
             pnlFiles.Controls.Add(_lstFiles);
             pnlFiles.Controls.Add(pnlFileButtons);
             pnlFiles.Controls.Add(lblFileHeader);
+
+            pnlLogicLabels.Controls.Add(_lblLogicWillUpdate);
+            pnlLogicLabels.Controls.Add(lblLogic);
+            pnlFiles.Controls.Add(pnlLogicLabels);
+            pnlFiles.Controls.Add(_txtLogic);
+
             splitRight.Panel2.Controls.Add(pnlFiles);
 
             // Add to Right Panel (Order matters for Docking: Fill first, then Top)
@@ -277,14 +333,14 @@ namespace CrossworldsModManager
                     var lines = File.ReadAllLines(_configPath);
                     string currentSection = "";
                     ConfigGroup? currentGroup = null;
-                    var tempFiles = new Dictionary<string, string>();
+                    var rawFiles = new Dictionary<string, string>();
 
                     foreach (var line in lines)
                     {
                         var trim = line.Trim();
                         if (string.IsNullOrWhiteSpace(trim) || trim.StartsWith(";") || trim.StartsWith("#")) continue;
 
-                        if (trim.StartsWith("[") && trim.EndsWith("]"))
+                        if (trim.StartsWith('[') && trim.EndsWith(']'))
                         {
                             currentSection = trim.Substring(1, trim.Length - 2);
                             if (currentSection.StartsWith("Config:", StringComparison.OrdinalIgnoreCase))
@@ -312,7 +368,9 @@ namespace CrossworldsModManager
                         }
                         else if (currentSection.Equals("Files", StringComparison.OrdinalIgnoreCase))
                         {
-                            tempFiles[key] = val;
+                            // Adding files to the AllFiles dict
+                            _config.AllFiles.Add(key, new FileDetails {RawLogic = val, RawLogicOriginal = val, RawLogicUpdated = false});
+                            rawFiles[key] = val;
                         }
                         else if (currentGroup != null)
                         {
@@ -331,10 +389,10 @@ namespace CrossworldsModManager
                     }
 
                     // Map files to options
-                    foreach (var kvp in tempFiles)
+                    foreach (var fileItem in _config.AllFiles)
                     {
-                        var file = kvp.Key;
-                        string pointer = kvp.Value; // Group.Option string list
+                        var file = fileItem.Key;
+                        string pointer = fileItem.Value.RawLogic; // Group.Option string list, aka the raw logic for turning the file on
 
                         foreach (string groupOption in pointer.Split(",", StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
                         {
@@ -375,6 +433,7 @@ namespace CrossworldsModManager
             _txtModDescription.Text = _config.MainSection.ContainsKey("Description") ? _config.MainSection["Description"] : "";
 
             RefreshGroupList();
+            RefreshAllFilesList();
             LoadThumbnail();
         }
 
@@ -387,6 +446,15 @@ namespace CrossworldsModManager
             }
             _lstGroups.Items.Insert(0, new MainInfoPlaceholder());
             if (_lstGroups.Items.Count > 0) _lstGroups.SelectedIndex = 0;
+        }
+
+        private void RefreshAllFilesList()
+        {
+            _lstAllFiles.Items.Clear();
+            foreach (var file in _config.AllFiles)
+            {
+                _lstAllFiles.Items.Add(file.Key);
+            }
         }
 
         private void UpdateRightPanel()
@@ -404,6 +472,9 @@ namespace CrossworldsModManager
                 
                 if (_lstOptions.Items.Count > 0) _lstOptions.SelectedIndex = 0;
                 else _lstFiles.Items.Clear();
+
+                _txtLogic.Text = "File Not Selected";
+                _lblLogicWillUpdate.Text = "";
             }
             else if (_lstGroups.SelectedItem is MainInfoPlaceholder)
             {
@@ -423,6 +494,23 @@ namespace CrossworldsModManager
             if (_lstOptions.SelectedItem is ConfigOption opt)
             {
                 foreach (var f in opt.Files) _lstFiles.Items.Add(f);
+            }
+            _txtLogic.Text = "File Not Selected";
+            _lblLogicWillUpdate.Text = "";
+        }
+
+        private void UpdateLogicFunction()
+        {
+            if (_config.AllFiles.TryGetValue(_lstFiles.GetItemText(_lstFiles.SelectedItem)!, out var val)){
+                _txtLogic.Text = val.RawLogic;
+                if (val.RawLogicUpdated)
+                    _lblLogicWillUpdate.Text = "[Will Override when Saved]";
+                else
+                    _lblLogicWillUpdate.Text = "";
+            }
+            else {
+                _txtLogic.Text = "File Not Selected";
+                _lblLogicWillUpdate.Text = "";
             }
         }
 
@@ -550,7 +638,9 @@ namespace CrossworldsModManager
             foreach (var file in filePaths)
             {
                 // We want the path relative to the mod folder if possible
-                string relativePath = file;
+                string relativePath;
+                string noExtRelativePath;
+
                 if (file.StartsWith(_modPath, StringComparison.OrdinalIgnoreCase))
                 {
                     relativePath = Path.GetRelativePath(_modPath, file);
@@ -565,10 +655,19 @@ namespace CrossworldsModManager
                     relativePath = Path.GetFileName(file);
                 }
 
-                if (!opt.Files.Contains(relativePath))
+                noExtRelativePath = Path.Combine(Path.GetDirectoryName(relativePath) ?? string.Empty, Path.GetFileNameWithoutExtension(relativePath));
+
+                if (!(opt.Files.Contains(relativePath) || opt.Files.Contains(noExtRelativePath))) //Now filters out .pak, .ucas and .utoc extensions.
                 {
-                    opt.Files.Add(relativePath);
-                    _lstFiles.Items.Add(relativePath);
+                    string path;
+                    string ext = Path.GetExtension(relativePath).ToLowerInvariant();
+                    if (ext == ".pak" || ext == ".ucas" || ext == ".utoc")
+                        path = noExtRelativePath;
+                    else
+                        path = relativePath;
+
+                    opt.Files.Add(path);
+                    _lstFiles.Items.Add(path);
                 }
             }
         }
@@ -724,7 +823,7 @@ namespace CrossworldsModManager
                     foreach (var file in opt.Files)
                     {
                         string ext = Path.GetExtension(file).ToLowerInvariant();
-                        if (ext == ".pak" || ext == ".ucas" || ext == ".utoc") {
+                        if (ext == ".pak" || ext == ".ucas" || ext == ".utoc") { //Keeping this as a just-in-case, although I moved this also to automatically happen when dragging files.
                             string fullPathWithoutExtension = Path.Combine(Path.GetDirectoryName(file) ?? string.Empty, Path.GetFileNameWithoutExtension(file));
                             if (!useFiles.TryGetValue(fullPathWithoutExtension, out var currentList)){
                                 currentList = [];
@@ -753,7 +852,13 @@ namespace CrossworldsModManager
 
             foreach (var filePointer in useFilesList)
             {
-                sb.AppendLine($"{filePointer.Item1}={string.Join(", ", filePointer.Item2)}");
+                if (_config.AllFiles.TryGetValue(filePointer.Item1, out var val))
+                    if (_config.AllFiles[filePointer.Item1].RawLogicUpdated == true)
+                        sb.AppendLine($"{filePointer.Item1}={string.Join(", ", _config.AllFiles[filePointer.Item1].RawLogic)}");
+                    else
+                    sb.AppendLine($"{filePointer.Item1}={string.Join(", ", filePointer.Item2)}");
+                else
+                    sb.AppendLine($"{filePointer.Item1}={string.Join(", ", filePointer.Item2)}");
             }
 
             if (!string.IsNullOrEmpty(_pendingThumbnailPath) && File.Exists(_pendingThumbnailPath))

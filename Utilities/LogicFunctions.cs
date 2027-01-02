@@ -106,16 +106,16 @@ partial class LogicFunctions {
     }
 
     /// <summary>
-    /// Takes a string of a logic equation with t, f, (, ), --, && or || as its tokens and evaluates it as a boolean logic function, returning an int 1, 0 or -1 based on its result. Automatically culls empty chars and lowercases t and f.
+    /// Takes a string of a logic equation with t, f, {[, ]}, --, && or || as its tokens and evaluates it as a boolean logic function, returning an int 1, 0 or -1 based on its result. Automatically culls empty chars and lowercases t and f.
     /// Uses t as true, f as false, -- as NOT, && as AND and || as OR.
     /// Automatically replaces non-token values with "f" to catch all remaining strings for the mod config.
     /// </summary>
-    /// <param name="str">String that has t, f, (, ), --, && or || as its tokens.</param>
+    /// <param name="str">String that has t, f, {[, ]}, --, && or || as its tokens.</param>
     /// <returns>1, 0 or -1: 1 is True, 0 is False, -1 is an Error in the equation</returns>
     public static int EvaluateLogicEquation(string str) {
         // Treating the initial string.
-        var tokens = new List<string> { "(", ")", "--", "&&", "||", "f", "t" };
-        string[] initial_split = Regex.Split(str, @"(\(|\)|&&|--|\|\|)");
+        var tokens = new List<string> { "{[", "]}", "--", "&&", "||", "f", "t" };
+        string[] initial_split = Regex.Split(str, @"(\{\[|\]\}|&&|--|\|\|)");
 
         var split_elements = new List<string>(initial_split);
 
@@ -162,5 +162,26 @@ partial class LogicFunctions {
             finalString = finalString.Replace(oi, "t");
         }
         return EvaluateLogicEquation(finalString);
+    }
+
+    public static List<string> ExtractOptions(string str) {
+        var finalString = str;
+        
+        var tokens = new List<string> { "{[", "]}", "--", "&&", "||", "f", "t" };
+        string[] initial_split = Regex.Split(str, @"(\{\[|\]\}|&&|--|\|\|)");
+
+        var split_elements = new List<string>(initial_split);
+
+        split_elements.RemoveAll(s => s == " ");
+        split_elements.RemoveAll(s => s == "");
+
+        var options_list = new List<string>(initial_split);
+
+        for (int i = 0; i < split_elements.Count; i++){
+            if (!tokens.Contains(split_elements[i].ToLower())) // Also tries to replace non-token values with "f", to catch all the remaining values.
+                options_list.Add(split_elements[i]);
+        }
+
+        return options_list;
     }
 }
