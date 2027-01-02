@@ -65,6 +65,8 @@ namespace CrossworldsModManager
         private ListBox _lstOptions = null!;
         private ListBox _lstFiles = null!;
         private Panel _pnlRight = null!;
+        private Panel _pnlRight2 = null!;
+        private bool _isUpdating = false; // Bool for updating the listboxes so they don't clash when updating
         
         // Main Info Controls
         private Panel _pnlMainInfo = null!;
@@ -74,8 +76,9 @@ namespace CrossworldsModManager
         private TextBox _txtModDescription = null!;
         private PictureBox _picThumbnail = null!;
 
-        // Modifiable Label for Raw Logic
+        // Modifiable Labels
         private Label _lblLogicWillUpdate = null!;
+        private Label _lblFileLogicUpdate = null!;
 
         public ModConfigEditor(string modPath)
         {
@@ -113,7 +116,7 @@ namespace CrossworldsModManager
 
             var lblGroups = new Label { Text = "Configuration Groups", Dock = DockStyle.Top, Height = 25, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
             _lstGroups = new ListBox { Dock = DockStyle.Top, IntegralHeight = false, Height = 200, BackColor = Color.FromArgb(30, 30, 30), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
-            _lstGroups.SelectedIndexChanged += (s, e) => UpdateRightPanel();
+            _lstGroups.SelectedIndexChanged += (s, e) => UpdateRightPanel(1);
 
             var lblAllFiles = new Label { Text = "All Associated Files", Dock = DockStyle.Top, Height = 25, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
             _lstAllFiles = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, Height = 35, BackColor = Color.FromArgb(30, 30, 30), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
@@ -248,27 +251,45 @@ namespace CrossworldsModManager
 
             // 4. Files List (Bottom)
             var pnlFiles = new Panel { Dock = DockStyle.Fill, Padding = new Padding(0, 10, 0, 0) };
-            var lblFileHeader = new Label { Text = "Files (Drag && Drop Supported)", Dock = DockStyle.Top, Height = 20, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+            var pnlFileLabels = new Panel { Dock = DockStyle.Top, Height = 20 };
+            var lblFileHeader = new Label { Text = "Files (Drag && Drop Supported)", Dock = DockStyle.Left, Width = 180, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
+            _lblFileLogicUpdate = new Label { Text = "", Dock = DockStyle.Left, Width = 350, Font = new Font(this.Font, FontStyle.Italic), ForeColor = Color.White };
+            
             _lstFiles = new ListBox { Dock = DockStyle.Fill, IntegralHeight = false, AllowDrop = true, BackColor = Color.FromArgb(30, 30, 30), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
             _lstFiles.DragEnter += _lstFiles_DragEnter;
             _lstFiles.DragDrop += _lstFiles_DragDrop;
             _lstFiles.KeyDown += _lstFiles_KeyDown;
-            _lstFiles.SelectedIndexChanged += (s, e) => UpdateLogicFunction();
-            
+  
             var pnlFileButtons = new FlowLayoutPanel { Dock = DockStyle.Bottom, Height = 35, FlowDirection = FlowDirection.LeftToRight };
             pnlFileButtons.Controls.Add(CreateButton("Add Files...", BtnAddFile_Click, 90));
             pnlFileButtons.Controls.Add(CreateButton("Remove", (s, e) => RemoveFile(), 70));
 
-            // 4.1. Per-file raw logic function
-            // By default, it uses the option, however, allow the user to rewrite it so that it can be written as a logic function.
-            var pnlLogicLabels = new Panel { Dock = DockStyle.Bottom, Height = 20 };
+            pnlFiles.Controls.Add(_lstFiles);
+            pnlFiles.Controls.Add(pnlFileButtons);
+
+            pnlFileLabels.Controls.Add(_lblFileLogicUpdate);
+            pnlFileLabels.Controls.Add(lblFileHeader);
+            pnlFiles.Controls.Add(pnlFileLabels);
+
+            splitRight.Panel2.Controls.Add(pnlFiles);
+
+            // Add to Right Panel (Order matters for Docking: Fill first, then Top)
+            _pnlRight.Controls.Add(splitRight);
+            _pnlRight.Controls.Add(grpProps);
+
+            // --- Right Panel 2 (File Method) ---
+            _pnlRight2 = new Panel { Dock = DockStyle.Fill, Padding = new Padding(10), Visible = false };
+            _lstAllFiles.SelectedIndexChanged += (s, e) => UpdateRightPanel(2);
+
+            // 1. Per-file raw logic function
+            var pnlLogicLabels = new Panel { Dock = DockStyle.Top, Height = 20 };
             var lblLogic = new Label { Text = "File's Logic Function (Leave Blank to Reset):", Dock = DockStyle.Left, Width = 250, Font = new Font(this.Font, FontStyle.Bold), ForeColor = Color.White };
             _lblLogicWillUpdate = new Label { Text = "", Dock = DockStyle.Fill, Width = 20, Font = new Font(this.Font, FontStyle.Italic), ForeColor = Color.White };
 
-            _txtLogic = new TextBox { Text = "File Not Selected", Dock = DockStyle.Bottom, BackColor = Color.FromArgb(30, 30, 30), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
+            _txtLogic = new TextBox { Text = "File Not Selected", Dock = DockStyle.Top, BackColor = Color.FromArgb(30, 30, 30), ForeColor = Color.White, BorderStyle = BorderStyle.FixedSingle };
             _txtLogic.TextChanged += (s, e) => {
                 if (_txtLogic.Modified) {
-                    if (_config.AllFiles.TryGetValue(_lstFiles.GetItemText(_lstFiles.SelectedItem)!, out var val)){
+                    if (_config.AllFiles.TryGetValue(_lstAllFiles.GetItemText(_lstAllFiles.SelectedItem)!, out var val)){
                         if (_txtLogic.Text == "")
                         {
                             _txtLogic.Text = val.RawLogicOriginal;
@@ -289,20 +310,12 @@ namespace CrossworldsModManager
                 }
             };
 
-            pnlFiles.Controls.Add(_lstFiles);
-            pnlFiles.Controls.Add(pnlFileButtons);
-            pnlFiles.Controls.Add(lblFileHeader);
-
             pnlLogicLabels.Controls.Add(_lblLogicWillUpdate);
             pnlLogicLabels.Controls.Add(lblLogic);
-            pnlFiles.Controls.Add(pnlLogicLabels);
-            pnlFiles.Controls.Add(_txtLogic);
+            _pnlRight2.Controls.Add(_txtLogic);
+            _pnlRight2.Controls.Add(pnlLogicLabels);
 
-            splitRight.Panel2.Controls.Add(pnlFiles);
-
-            // Add to Right Panel (Order matters for Docking: Fill first, then Top)
-            _pnlRight.Controls.Add(splitRight);
-            _pnlRight.Controls.Add(grpProps);
+            splitContainer.Panel2.Controls.Add(_pnlRight2);
         }
 
         private Button CreateButton(string text, EventHandler onClick, int width = 80)
@@ -457,51 +470,88 @@ namespace CrossworldsModManager
             }
         }
 
-        private void UpdateRightPanel()
+        private void UpdateRightPanel(int panelNum = 1)
         {
-            if (_lstGroups.SelectedItem is ConfigGroup grp)
-            {
-                _pnlMainInfo.Visible = false;
-                _pnlRight.Visible = true;
-                _txtGroupName.Text = grp.Name;
-                _cmbGroupType.SelectedItem = grp.Type;
-                _txtGroupDesc.Text = grp.Description;
+            if (_isUpdating) return;
 
-                _lstOptions.Items.Clear();
-                foreach (var opt in grp.Options) _lstOptions.Items.Add(opt);
-                
-                if (_lstOptions.Items.Count > 0) _lstOptions.SelectedIndex = 0;
-                else _lstFiles.Items.Clear();
+            _isUpdating = true;
+            try
+            {
+                if (panelNum == 1){
+                    if (_lstGroups.SelectedItem is ConfigGroup grp)
+                    {
+                        _pnlMainInfo.Visible = false;
+                        _pnlRight.Visible = true;
+                        _pnlRight2.Visible = false;
+                        _txtGroupName.Text = grp.Name;
+                        _cmbGroupType.SelectedItem = grp.Type;
+                        _txtGroupDesc.Text = grp.Description;
 
-                _txtLogic.Text = "File Not Selected";
-                _lblLogicWillUpdate.Text = "";
-            }
-            else if (_lstGroups.SelectedItem is MainInfoPlaceholder)
+                        _lstOptions.Items.Clear();
+                        foreach (var opt in grp.Options) _lstOptions.Items.Add(opt);
+                        
+                        if (_lstOptions.Items.Count > 0) _lstOptions.SelectedIndex = 0;
+                        else _lstFiles.Items.Clear();
+
+                        _txtLogic.Text = "File Not Selected";
+                        _lblLogicWillUpdate.Text = "";
+                        _lblFileLogicUpdate.Text = "";
+                    }
+                    else if (_lstGroups.SelectedItem is MainInfoPlaceholder)
+                    {
+                        _pnlRight.Visible = false;
+                        _pnlRight2.Visible = false;
+                        _pnlMainInfo.Visible = true;
+                    }
+                    _lstAllFiles.SelectedIndex = -1;
+                }
+                else if (panelNum == 2)
+                {
+                    _pnlMainInfo.Visible = false;
+                    _pnlRight.Visible = false;
+                    _pnlRight2.Visible = true;
+
+                    UpdateLogicFunction();
+
+                    _lstGroups.SelectedIndex = -1;
+                }
+                else
+                {
+                    _pnlRight.Visible = false;
+                    _pnlRight2.Visible = false;
+                    _pnlMainInfo.Visible = false;
+
+                    _lstAllFiles.SelectedIndex = -1;
+                    _lstGroups.SelectedIndex = -1;
+                }
+            } finally
             {
-                _pnlRight.Visible = false;
-                _pnlMainInfo.Visible = true;
-            }
-            else
-            {
-                _pnlRight.Visible = false;
-                _pnlMainInfo.Visible = false;
+                _isUpdating = false;
             }
         }
 
         private void UpdateFilesList()
         {
             _lstFiles.Items.Clear();
+            _lblFileLogicUpdate.Text = "";
             if (_lstOptions.SelectedItem is ConfigOption opt)
             {
-                foreach (var f in opt.Files) _lstFiles.Items.Add(f);
+                foreach (var f in opt.Files) {
+                    string path = f;
+
+                    if (_config.AllFiles.TryGetValue(path, out var val))
+                        if (val.RawLogicUpdated) {
+                            path += "*";
+                            _lblFileLogicUpdate.Text = "[*File has logic function which will override output when saved]";
+                        }
+                    _lstFiles.Items.Add(path);
+                }
             }
-            _txtLogic.Text = "File Not Selected";
-            _lblLogicWillUpdate.Text = "";
         }
 
         private void UpdateLogicFunction()
         {
-            if (_config.AllFiles.TryGetValue(_lstFiles.GetItemText(_lstFiles.SelectedItem)!, out var val)){
+            if (_config.AllFiles.TryGetValue(_lstAllFiles.GetItemText(_lstAllFiles.SelectedItem)!, out var val)){
                 _txtLogic.Text = val.RawLogic;
                 if (val.RawLogicUpdated)
                     _lblLogicWillUpdate.Text = "[Will Override when Saved]";
@@ -533,7 +583,7 @@ namespace CrossworldsModManager
                 {
                     _config.Groups.Remove(grp);
                     _lstGroups.Items.Remove(grp);
-                    UpdateRightPanel();
+                    UpdateRightPanel(1);
                 }
             }
         }
@@ -667,6 +717,11 @@ namespace CrossworldsModManager
                         path = relativePath;
 
                     opt.Files.Add(path);
+
+                    if (_config.AllFiles.TryGetValue(path, out var val))
+                        if (val.RawLogicUpdated)
+                            path += "*";
+
                     _lstFiles.Items.Add(path);
                 }
             }
@@ -676,7 +731,7 @@ namespace CrossworldsModManager
         {
             if (_lstOptions.SelectedItem is ConfigOption opt)
             {
-                var selectedFiles = _lstFiles.SelectedItems.Cast<string>().ToList();
+                var selectedFiles = _lstFiles.SelectedItems.Cast<string>().ToList(); //NOT WORKING FULLY: NEED TO FIND * AT THE END TO MAKE SURE TO IGNORE IT IF IT DOESN'T FIND.
                 foreach (var file in selectedFiles)
                 {
                     opt.Files.Remove(file);
